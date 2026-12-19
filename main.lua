@@ -1,578 +1,456 @@
 
---[[
-    Berry Avenue Outfit Inspector & Manager
-    Original Pink GUI - Restored Layout
-    Inspection and local preview version
-]]
+-- Berry Avenue Pink Outfit Inspector
+-- Includes:
+-- Player list, preview, item IDs, creator names
+-- Save Outfit, Equip, Equip All, Remove Everything
+-- Local-only appearance changes
 
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
+local InsertService = game:GetService("InsertService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-if getgenv and getgenv().BerryAvenueInspectorRunning then
-    local old = PlayerGui:FindFirstChild("OutfitManagerGUI")
-    if old then old:Destroy() end
-end
-
-if getgenv then
-    getgenv().BerryAvenueInspectorRunning = true
-    getgenv().BerryAvenueSavedOutfits =
-        getgenv().BerryAvenueSavedOutfits or {}
-end
-
-local savedOutfits = getgenv and getgenv().BerryAvenueSavedOutfits or {}
+local savedOutfits = getgenv().BerryAvenueSavedOutfits or {}
+getgenv().BerryAvenueSavedOutfits = savedOutfits
 
 local oldGui = PlayerGui:FindFirstChild("OutfitManagerGUI")
 if oldGui then oldGui:Destroy() end
 
-local function corner(parent, radius)
+local pink = Color3.fromRGB(255, 225, 235)
+local lightPink = Color3.fromRGB(255, 205, 220)
+local buttonPink = Color3.fromRGB(255, 180, 200)
+local darkPink = Color3.fromRGB(110, 60, 75)
+
+local function round(object, radius)
     local c = Instance.new("UICorner")
     c.CornerRadius = UDim.new(0, radius)
-    c.Parent = parent
-    return c
+    c.Parent = object
 end
 
-local function makeButton(parent, text, size, position, color)
+local function makeButton(parent, text, size, position)
     local b = Instance.new("TextButton")
     b.Size = size
     b.Position = position
-    b.BackgroundColor3 = color
-    b.TextColor3 = Color3.fromRGB(110, 60, 75)
+    b.BackgroundColor3 = buttonPink
+    b.TextColor3 = darkPink
     b.TextSize = 10
     b.Font = Enum.Font.GothamBold
     b.Text = text
     b.Parent = parent
-    corner(b, 6)
+    round(b, 6)
     return b
 end
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "OutfitManagerGUI"
-screenGui.ResetOnSpawn = false
-screenGui.Parent = PlayerGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "OutfitManagerGUI"
+gui.ResetOnSpawn = false
+gui.Parent = PlayerGui
 
-local mainFrame = Instance.new("Frame")
-mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 460, 0, 380)
-mainFrame.Position = UDim2.new(0.5, -230, 0.5, -190)
-mainFrame.BackgroundColor3 = Color3.fromRGB(255, 225, 235)
-mainFrame.BorderSizePixel = 0
-mainFrame.Active = true
-mainFrame.Draggable = true
-mainFrame.Parent = screenGui
-corner(mainFrame, 12)
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 460, 0, 380)
+main.Position = UDim2.new(0.5, -230, 0.5, -190)
+main.BackgroundColor3 = pink
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+round(main, 12)
 
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 36)
-title.BackgroundColor3 = Color3.fromRGB(255, 205, 220)
-title.TextColor3 = Color3.fromRGB(110, 60, 75)
+title.BackgroundColor3 = lightPink
+title.TextColor3 = darkPink
 title.TextSize = 13
 title.Font = Enum.Font.GothamBold
 title.Text = "✨ Berry Avenue Outfit Inspector ✨"
-title.Parent = mainFrame
-corner(title, 12)
+title.Parent = main
+round(title, 12)
 
-local minimizeButton = makeButton(
-    mainFrame, "-", UDim2.new(0, 30, 0, 26),
-    UDim2.new(1, -34, 0, 5),
-    Color3.fromRGB(255, 170, 195)
-)
+local minimize = makeButton(main, "-", UDim2.new(0, 30, 0, 26), UDim2.new(1, -34, 0, 5))
 
-local minButton = makeButton(
-    screenGui, "🎀", UDim2.new(0, 45, 0, 45),
-    UDim2.new(0, 20, 0, 20),
-    Color3.fromRGB(255, 205, 220)
-)
-minButton.TextSize = 20
-minButton.Visible = false
-minButton.Active = true
-minButton.Draggable = true
-corner(minButton, 22)
+local restore = makeButton(gui, "🎀", UDim2.new(0, 45, 0, 45), UDim2.new(0, 20, 0, 20))
+restore.TextSize = 20
+restore.Visible = false
+restore.Active = true
+restore.Draggable = true
+round(restore, 22)
 
-local refreshButton = makeButton(
-    mainFrame, "🔄 Refresh Players",
-    UDim2.new(0, 150, 0, 22),
-    UDim2.new(0, 10, 0, 42),
-    Color3.fromRGB(255, 180, 200)
-)
+local refresh = makeButton(main, "🔄 Refresh Players", UDim2.new(0, 150, 0, 22), UDim2.new(0, 10, 0, 42))
 
-local playerListFrame = Instance.new("ScrollingFrame")
-playerListFrame.Size = UDim2.new(0, 150, 0, 302)
-playerListFrame.Position = UDim2.new(0, 10, 0, 68)
-playerListFrame.BackgroundColor3 = Color3.fromRGB(255, 240, 245)
-playerListFrame.BorderSizePixel = 0
-playerListFrame.ScrollBarThickness = 4
-playerListFrame.Parent = mainFrame
-corner(playerListFrame, 8)
+local playerList = Instance.new("ScrollingFrame")
+playerList.Size = UDim2.new(0, 150, 0, 302)
+playerList.Position = UDim2.new(0, 10, 0, 68)
+playerList.BackgroundColor3 = Color3.fromRGB(255, 240, 245)
+playerList.BorderSizePixel = 0
+playerList.ScrollBarThickness = 4
+playerList.Parent = main
+round(playerList, 8)
 
 local playerLayout = Instance.new("UIListLayout")
 playerLayout.Padding = UDim.new(0, 4)
-playerLayout.Parent = playerListFrame
+playerLayout.Parent = playerList
 
-local viewModeButton = makeButton(
-    mainFrame,
-    "📂 View Saved Outfits (" .. #savedOutfits .. ")",
-    UDim2.new(0, 280, 0, 22),
-    UDim2.new(0, 170, 0, 42),
-    Color3.fromRGB(255, 180, 200)
-)
+local savedToggle = makeButton(main, "📂 View Saved Outfits", UDim2.new(0, 280, 0, 22), UDim2.new(0, 170, 0, 42))
 
-local avatarViewport = Instance.new("ViewportFrame")
-avatarViewport.Size = UDim2.new(0, 280, 0, 90)
-avatarViewport.Position = UDim2.new(0, 170, 0, 68)
-avatarViewport.BackgroundColor3 = Color3.fromRGB(255, 235, 242)
-avatarViewport.BorderSizePixel = 0
-avatarViewport.Parent = mainFrame
-corner(avatarViewport, 8)
+local viewport = Instance.new("ViewportFrame")
+viewport.Size = UDim2.new(0, 280, 0, 90)
+viewport.Position = UDim2.new(0, 170, 0, 68)
+viewport.BackgroundColor3 = Color3.fromRGB(255, 235, 242)
+viewport.BorderSizePixel = 0
+viewport.Parent = main
+round(viewport, 8)
 
-local previewStatusLabel = Instance.new("TextLabel")
-previewStatusLabel.Size = UDim2.new(1, -10, 1, -10)
-previewStatusLabel.Position = UDim2.new(0, 5, 0, 5)
-previewStatusLabel.BackgroundTransparency = 1
-previewStatusLabel.TextColor3 = Color3.fromRGB(140, 70, 90)
-previewStatusLabel.TextSize = 11
-previewStatusLabel.Font = Enum.Font.GothamMedium
-previewStatusLabel.TextWrapped = true
-previewStatusLabel.Text = "Select a player to preview"
-previewStatusLabel.Parent = avatarViewport
-
-local detailsFrame = Instance.new("ScrollingFrame")
-detailsFrame.Size = UDim2.new(0, 280, 0, 175)
-detailsFrame.Position = UDim2.new(0, 170, 0, 162)
-detailsFrame.BackgroundColor3 = Color3.fromRGB(255, 240, 245)
-detailsFrame.BorderSizePixel = 0
-detailsFrame.ScrollBarThickness = 4
-detailsFrame.Parent = mainFrame
-corner(detailsFrame, 8)
+local details = Instance.new("ScrollingFrame")
+details.Size = UDim2.new(0, 280, 0, 175)
+details.Position = UDim2.new(0, 170, 0, 162)
+details.BackgroundColor3 = Color3.fromRGB(255, 240, 245)
+details.BorderSizePixel = 0
+details.ScrollBarThickness = 4
+details.Parent = main
+round(details, 8)
 
 local detailsLayout = Instance.new("UIListLayout")
 detailsLayout.Padding = UDim.new(0, 4)
-detailsLayout.Parent = detailsFrame
+detailsLayout.Parent = details
 
-local saveButton = makeButton(
-    mainFrame, "💖 Save Outfit",
-    UDim2.new(0, 136, 0, 28),
-    UDim2.new(0, 170, 0, 342),
-    Color3.fromRGB(255, 150, 180)
-)
-saveButton.TextColor3 = Color3.new(1, 1, 1)
+local saveButton = makeButton(main, "💖 Save Outfit", UDim2.new(0, 136, 0, 28), UDim2.new(0, 170, 0, 342))
+local removeButton = makeButton(main, "🧹 Remove Everything", UDim2.new(0, 138, 0, 28), UDim2.new(0, 312, 0, 342))
 
-local unequipAllButton = makeButton(
-    mainFrame, "🧹 Clear Local Items",
-    UDim2.new(0, 138, 0, 28),
-    UDim2.new(0, 312, 0, 342),
-    Color3.fromRGB(230, 120, 150)
-)
-unequipAllButton.TextColor3 = Color3.new(1, 1, 1)
-
-local selectedPlayerItems = {}
-local currentSelectedPlayer = nil
-local showingSavedOutfitsMenu = false
+local selectedPlayer
+local selectedItems = {}
+local savedMenu = false
 
 local function clearDetails()
-    for _, child in ipairs(detailsFrame:GetChildren()) do
+    for _, child in ipairs(details:GetChildren()) do
         if child:IsA("Frame") or child:IsA("TextLabel") then
             child:Destroy()
         end
     end
 end
 
-local function extractAssetId(value)
-    if type(value) == "number" and value > 0 then
-        return value
+local function clearViewport()
+    for _, child in ipairs(viewport:GetChildren()) do
+        if child:IsA("WorldModel") or child:IsA("Camera") then
+            child:Destroy()
+        end
     end
-
-    if type(value) == "string" then
-        local id = value:match("%d+")
-        if id then return tonumber(id) end
-    end
-
-    return nil
 end
 
-local function getPlayerOutfit(player)
+local function previewPlayer(player)
+    clearViewport()
+
+    if not player or not player.Character then return end
+
+    local character = player.Character
+    local previous = character.Archivable
+    character.Archivable = true
+    local clone = character:Clone()
+    character.Archivable = previous
+
+    if not clone then return end
+
+    local world = Instance.new("WorldModel")
+    world.Parent = viewport
+    clone.Parent = world
+    clone:PivotTo(CFrame.new(0, 0, 0))
+
+    local camera = Instance.new("Camera")
+    camera.CFrame = CFrame.lookAt(Vector3.new(0, 2, 8), Vector3.new(0, 2, 0))
+    camera.Parent = viewport
+    viewport.CurrentCamera = camera
+end
+
+local function getItems(player)
     local items = {}
-    local character = player and player.Character
+    if not player or not player.Character then return items end
 
-    if not character then return items end
+    local character = player.Character
 
-    local bodyColors = character:FindFirstChildOfClass("BodyColors")
-    if bodyColors then
-        table.insert(items, {
-            Name = "Skin Tone / Body Colors",
-            ID = "SkinTone",
-            Type = "BodyColors",
-            Object = bodyColors:Clone(),
-            IsUnknown = false
-        })
-    end
-
-    for _, child in ipairs(character:GetDescendants()) do
+    for _, child in ipairs(character:GetChildren()) do
         if child:IsA("Accessory") then
-            local rawId = child:GetAttribute("AssetId")
-                or child:GetAttribute("Id")
+            local id = child:GetAttribute("AssetId") or child:GetAttribute("Id")
+            local handle = child:FindFirstChild("Handle")
 
-            local assetId = extractAssetId(rawId)
-
-            if not assetId then
-                local handle = child:FindFirstChild("Handle")
-                if handle then
-                    for _, mesh in ipairs(handle:GetChildren()) do
-                        if mesh:IsA("SpecialMesh")
-                            or mesh:IsA("MeshPart") then
-                            assetId = extractAssetId(mesh.MeshId)
-                            if assetId then break end
-                        end
+            if not id and handle then
+                for _, mesh in ipairs(handle:GetChildren()) do
+                    if mesh:IsA("SpecialMesh") then
+                        id = tonumber(tostring(mesh.MeshId):match("%d+"))
+                        break
                     end
                 end
             end
 
             table.insert(items, {
                 Name = child.Name,
-                ID = assetId or "ID Unknown",
+                ID = tonumber(id) or "Unknown",
                 Type = "Accessory",
-                AssetType = tostring(child.AccessoryType),
-                Object = child:Clone(),
-                IsUnknown = assetId == nil
+                Object = child:Clone()
             })
 
         elseif child:IsA("Shirt") then
             table.insert(items, {
-                Name = child.Name,
-                ID = extractAssetId(child.ShirtTemplate) or "ID Unknown",
+                Name = "Shirt",
+                ID = tonumber(child.ShirtTemplate:match("%d+")) or "Unknown",
                 Type = "Shirt",
-                Object = child:Clone(),
-                IsUnknown = extractAssetId(child.ShirtTemplate) == nil
+                Object = child:Clone()
             })
 
         elseif child:IsA("Pants") then
             table.insert(items, {
-                Name = child.Name,
-                ID = extractAssetId(child.PantsTemplate) or "ID Unknown",
+                Name = "Pants",
+                ID = tonumber(child.PantsTemplate:match("%d+")) or "Unknown",
                 Type = "Pants",
-                Object = child:Clone(),
-                IsUnknown = extractAssetId(child.PantsTemplate) == nil
+                Object = child:Clone()
             })
         end
-    end
-
-    if #items == 0 then
-        table.insert(items, {
-            Name = "No Inspectable Items",
-            ID = "ID Unknown",
-            Type = "None",
-            IsUnknown = true
-        })
     end
 
     return items
 end
 
-local function updateAvatarPreview(player)
-    for _, child in ipairs(avatarViewport:GetChildren()) do
-        if child:IsA("WorldModel") or child:IsA("Camera") then
-            child:Destroy()
+local function applyLocalItem(item)
+    local character = LocalPlayer.Character
+    if not character or not item then return false end
+
+    if item.Type == "Accessory" and item.Object then
+        local clone = item.Object:Clone()
+        clone.Parent = character
+        return true
+    end
+
+    if item.Type == "Shirt" or item.Type == "Pants" then
+        local clone = item.Object and item.Object:Clone()
+        if clone then
+            local existing = character:FindFirstChildOfClass(item.Type)
+            if existing then existing:Destroy() end
+            clone.Parent = character
+            return true
         end
     end
 
-    if not player or not player.Character then
-        previewStatusLabel.Text = "⚠️ Character not loaded"
-        previewStatusLabel.Visible = true
-        return
+    return false
+end
+
+local function removeEverythingLocal()
+    local character = LocalPlayer.Character
+    if not character then return end
+
+    for _, child in ipairs(character:GetChildren()) do
+        if child:IsA("Accessory") or child:IsA("Shirt") or child:IsA("Pants") then
+            child:Destroy()
+        end
     end
-
-    local oldArchivable = player.Character.Archivable
-    player.Character.Archivable = true
-    local clone = player.Character:Clone()
-    player.Character.Archivable = oldArchivable
-
-    if not clone then
-        previewStatusLabel.Text = "Preview unavailable"
-        previewStatusLabel.Visible = true
-        return
-    end
-
-    local world = Instance.new("WorldModel")
-    world.Parent = avatarViewport
-    clone.Parent = world
-    clone:PivotTo(CFrame.new(0, 0, 0))
-
-    local camera = Instance.new("Camera")
-    camera.CFrame = CFrame.lookAt(
-        Vector3.new(0, 2, 8),
-        Vector3.new(0, 2, 0)
-    )
-    camera.Parent = avatarViewport
-    avatarViewport.CurrentCamera = camera
-
-    previewStatusLabel.Visible = false
 end
 
 local function displayItems(items)
     clearDetails()
-    selectedPlayerItems = items
+    selectedItems = items
 
     for _, item in ipairs(items) do
         local row = Instance.new("Frame")
         row.Size = UDim2.new(1, -6, 0, 48)
-        row.BackgroundColor3 = item.IsUnknown
-            and Color3.fromRGB(255, 210, 215)
-            or Color3.fromRGB(255, 220, 230)
-        row.Parent = detailsFrame
-        corner(row, 6)
+        row.BackgroundColor3 = Color3.fromRGB(255, 220, 230)
+        row.Parent = details
+        round(row, 6)
 
         local name = Instance.new("TextLabel")
-        name.Size = UDim2.new(0, 160, 0, 15)
-        name.Position = UDim2.new(0, 8, 0, 3)
+        name.Size = UDim2.new(0, 135, 0, 15)
+        name.Position = UDim2.new(0, 6, 0, 3)
         name.BackgroundTransparency = 1
-        name.TextColor3 = Color3.fromRGB(90, 50, 65)
-        name.TextSize = 10
+        name.TextColor3 = darkPink
+        name.TextSize = 9
         name.Font = Enum.Font.GothamBold
         name.TextXAlignment = Enum.TextXAlignment.Left
         name.TextTruncate = Enum.TextTruncate.AtEnd
         name.Text = item.Name
         name.Parent = row
 
+        local id = Instance.new("TextLabel")
+        id.Size = UDim2.new(0, 135, 0, 12)
+        id.Position = UDim2.new(0, 6, 0, 20)
+        id.BackgroundTransparency = 1
+        id.TextColor3 = darkPink
+        id.TextSize = 8
+        id.Font = Enum.Font.Gotham
+        id.TextXAlignment = Enum.TextXAlignment.Left
+        id.Text = "ID: " .. tostring(item.ID)
+        id.Parent = row
+
         local creator = Instance.new("TextLabel")
-        creator.Size = UDim2.new(0, 160, 0, 12)
-        creator.Position = UDim2.new(0, 8, 0, 18)
+        creator.Size = UDim2.new(0, 135, 0, 12)
+        creator.Position = UDim2.new(0, 6, 0, 33)
         creator.BackgroundTransparency = 1
-        creator.TextColor3 = Color3.fromRGB(120, 80, 95)
+        creator.TextColor3 = darkPink
         creator.TextSize = 8
         creator.Font = Enum.Font.Gotham
         creator.TextXAlignment = Enum.TextXAlignment.Left
-        creator.Text = item.Type == "BodyColors"
-            and "Skin Tone"
-            or "Creator: Loading..."
+        creator.Text = "Creator: Loading..."
         creator.Parent = row
 
-        local idLabel = Instance.new("TextLabel")
-        idLabel.Size = UDim2.new(0, 160, 0, 12)
-        idLabel.Position = UDim2.new(0, 8, 0, 31)
-        idLabel.BackgroundTransparency = 1
-        idLabel.TextColor3 = Color3.fromRGB(140, 90, 105)
-        idLabel.TextSize = 8
-        idLabel.Font = Enum.Font.Gotham
-        idLabel.TextXAlignment = Enum.TextXAlignment.Left
-        idLabel.Text = "ID: " .. tostring(item.ID)
-        idLabel.Parent = row
-
-        if not item.IsUnknown
-            and item.Type ~= "BodyColors"
-            and item.Type ~= "None" then
-
+        if tonumber(item.ID) then
             task.spawn(function()
-                local success, info = pcall(function()
-                    return MarketplaceService:GetProductInfo(
-                        tonumber(item.ID),
-                        Enum.InfoType.Asset
-                    )
+                local ok, info = pcall(function()
+                    return MarketplaceService:GetProductInfo(tonumber(item.ID))
                 end)
-
-                if success and info and info.Creator and creator.Parent then
-                    creator.Text = "By: " .. tostring(info.Creator.Name)
+                if ok and info and info.Creator and creator.Parent then
+                    creator.Text = "Creator: " .. info.Creator.Name
                 elseif creator.Parent then
-                    creator.Text = "By: Unknown"
+                    creator.Text = "Creator: Unknown"
                 end
             end)
+        else
+            creator.Text = "Creator: Unknown"
         end
 
-        local inspectButton = makeButton(
-            row, "Details",
-            UDim2.new(0, 58, 0, 28),
-            UDim2.new(1, -64, 0.5, -14),
-            Color3.fromRGB(255, 165, 195)
-        )
-        inspectButton.TextColor3 = Color3.new(1, 1, 1)
-
-        inspectButton.MouseButton1Click:Connect(function()
-            inspectButton.Text = item.Type
-            task.delay(1.5, function()
-                if inspectButton.Parent then
-                    inspectButton.Text = "Details"
-                end
+        local equip = makeButton(row, "Equip", UDim2.new(0, 54, 0, 26), UDim2.new(1, -60, 0.5, -13))
+        equip.MouseButton1Click:Connect(function()
+            local ok = applyLocalItem(item)
+            equip.Text = ok and "Equipped" or "Unavailable"
+            task.delay(1.3, function()
+                if equip.Parent then equip.Text = "Equip" end
             end)
         end)
     end
 
-    detailsFrame.CanvasSize = UDim2.new(0, 0, 0, #items * 52)
+    details.CanvasSize = UDim2.new(0, 0, 0, #items * 52)
 end
 
-local function displaySavedOutfits()
+local function displaySaved()
     clearDetails()
-
-    if #savedOutfits == 0 then
-        local empty = Instance.new("TextLabel")
-        empty.Size = UDim2.new(1, -10, 0, 70)
-        empty.BackgroundTransparency = 1
-        empty.TextColor3 = Color3.fromRGB(140, 80, 100)
-        empty.TextSize = 11
-        empty.Font = Enum.Font.GothamMedium
-        empty.TextWrapped = true
-        empty.Text = "No saved outfits yet.\nInspect a player and tap Save Outfit!"
-        empty.Parent = detailsFrame
-        return
-    end
 
     for index, outfit in ipairs(savedOutfits) do
         local row = Instance.new("Frame")
-        row.Size = UDim2.new(1, -6, 0, 40)
+        row.Size = UDim2.new(1, -6, 0, 42)
         row.BackgroundColor3 = Color3.fromRGB(255, 220, 230)
-        row.Parent = detailsFrame
-        corner(row, 6)
+        row.Parent = details
+        round(row, 6)
 
         local label = Instance.new("TextLabel")
-        label.Size = UDim2.new(0, 140, 1, 0)
-        label.Position = UDim2.new(0, 6, 0, 0)
+        label.Size = UDim2.new(0, 110, 1, 0)
+        label.Position = UDim2.new(0, 5, 0, 0)
         label.BackgroundTransparency = 1
-        label.TextColor3 = Color3.fromRGB(90, 50, 65)
-        label.TextSize = 10
+        label.TextColor3 = darkPink
+        label.TextSize = 9
         label.Font = Enum.Font.GothamBold
         label.TextXAlignment = Enum.TextXAlignment.Left
         label.TextTruncate = Enum.TextTruncate.AtEnd
-        label.Text = outfit.Title or ("Outfit #" .. index)
+        label.Text = outfit.Title or ("Outfit " .. index)
         label.Parent = row
 
-        local delete = makeButton(
-            row, "Delete",
-            UDim2.new(0, 55, 0, 22),
-            UDim2.new(1, -60, 0.5, -11),
-            Color3.fromRGB(230, 100, 120)
-        )
-        delete.TextColor3 = Color3.new(1, 1, 1)
+        local equipAll = makeButton(row, "Equip All", UDim2.new(0, 65, 0, 25), UDim2.new(1, -135, 0.5, -12))
+        equipAll.MouseButton1Click:Connect(function()
+            local count = 0
+            for _, item in ipairs(outfit.Items) do
+                if applyLocalItem(item) then count += 1 end
+            end
+            equipAll.Text = count .. " Added"
+            task.delay(1.5, function()
+                if equipAll.Parent then equipAll.Text = "Equip All" end
+            end)
+        end)
 
+        local delete = makeButton(row, "Delete", UDim2.new(0, 55, 0, 25), UDim2.new(1, -62, 0.5, -12))
         delete.MouseButton1Click:Connect(function()
             table.remove(savedOutfits, index)
-            viewModeButton.Text =
-                "📂 View Saved Outfits (" .. #savedOutfits .. ")"
-            displaySavedOutfits()
+            displaySaved()
         end)
     end
 
-    detailsFrame.CanvasSize = UDim2.new(0, 0, 0, #savedOutfits * 44)
+    details.CanvasSize = UDim2.new(0, 0, 0, #savedOutfits * 46)
 end
 
-local function refreshPlayerList()
-    for _, child in ipairs(playerListFrame:GetChildren()) do
-        if child:IsA("TextButton") then
-            child:Destroy()
-        end
+local function refreshPlayers()
+    for _, child in ipairs(playerList:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
     end
 
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LocalPlayer then
-            local button = makeButton(
-                playerListFrame,
-                player.Name,
-                UDim2.new(1, -6, 0, 30),
-                UDim2.new(0, 0, 0, 0),
-                Color3.fromRGB(255, 220, 230)
-            )
-
-            button.Font = Enum.Font.GothamMedium
-            button.TextTruncate = Enum.TextTruncate.AtEnd
-
-            button.MouseButton1Click:Connect(function()
-                showingSavedOutfitsMenu = false
-                currentSelectedPlayer = player
-                viewModeButton.Text =
-                    "📂 View Saved Outfits (" .. #savedOutfits .. ")"
-
-                updateAvatarPreview(player)
-                displayItems(getPlayerOutfit(player))
+            local b = makeButton(playerList, player.Name, UDim2.new(1, -6, 0, 30), UDim2.new())
+            b.MouseButton1Click:Connect(function()
+                selectedPlayer = player
+                savedMenu = false
+                savedToggle.Text = "📂 View Saved Outfits"
+                previewPlayer(player)
+                displayItems(getItems(player))
             end)
         end
     end
 
-    playerListFrame.CanvasSize =
-        UDim2.new(0, 0, 0, #Players:GetPlayers() * 34)
+    playerList.CanvasSize = UDim2.new(0, 0, 0, #Players:GetPlayers() * 34)
 end
 
-refreshButton.MouseButton1Click:Connect(refreshPlayerList)
+refresh.MouseButton1Click:Connect(refreshPlayers)
 
-viewModeButton.MouseButton1Click:Connect(function()
-    showingSavedOutfitsMenu = not showingSavedOutfitsMenu
+savedToggle.MouseButton1Click:Connect(function()
+    savedMenu = not savedMenu
 
-    if showingSavedOutfitsMenu then
-        viewModeButton.Text = "🔍 Back to Inspector"
-        displaySavedOutfits()
+    if savedMenu then
+        savedToggle.Text = "🔍 Back to Inspector"
+        displaySaved()
     else
-        viewModeButton.Text =
-            "📂 View Saved Outfits (" .. #savedOutfits .. ")"
-
-        if currentSelectedPlayer then
-            displayItems(getPlayerOutfit(currentSelectedPlayer))
+        savedToggle.Text = "📂 View Saved Outfits"
+        if selectedPlayer then
+            displayItems(getItems(selectedPlayer))
         else
             clearDetails()
         end
     end
 end)
 
-minimizeButton.MouseButton1Click:Connect(function()
-    mainFrame.Visible = false
-    minButton.Visible = true
-    minButton.Position = mainFrame.Position
-end)
-
-minButton.MouseButton1Click:Connect(function()
-    mainFrame.Visible = true
-    minButton.Visible = false
-end)
-
 saveButton.MouseButton1Click:Connect(function()
-    if #selectedPlayerItems == 0 then
+    if #selectedItems == 0 then
         saveButton.Text = "Select a player!"
-        task.delay(1.5, function()
-            if saveButton.Parent then
-                saveButton.Text = "💖 Save Outfit"
-            end
+        task.delay(1.3, function()
+            if saveButton.Parent then saveButton.Text = "💖 Save Outfit" end
         end)
         return
     end
 
-    local titleText = currentSelectedPlayer
-        and (currentSelectedPlayer.Name .. "'s Outfit")
-        or ("Outfit #" .. (#savedOutfits + 1))
+    local items = {}
 
-    local copiedItems = {}
-
-    for _, item in ipairs(selectedPlayerItems) do
-        table.insert(copiedItems, {
+    for _, item in ipairs(selectedItems) do
+        table.insert(items, {
             Name = item.Name,
             ID = item.ID,
             Type = item.Type,
-            AssetType = item.AssetType
+            Object = item.Object and item.Object:Clone()
         })
     end
 
     table.insert(savedOutfits, {
-        Title = titleText,
-        Items = copiedItems
+        Title = selectedPlayer and (selectedPlayer.Name .. "'s Outfit") or "Saved Outfit",
+        Items = items
     })
 
-    viewModeButton.Text =
-        "📂 View Saved Outfits (" .. #savedOutfits .. ")"
-
     saveButton.Text = "Saved! 💖"
-    task.delay(1.5, function()
-        if saveButton.Parent then
-            saveButton.Text = "💖 Save Outfit"
-        end
+    task.delay(1.3, function()
+        if saveButton.Parent then saveButton.Text = "💖 Save Outfit" end
     end)
 end)
 
-unequipAllButton.MouseButton1Click:Connect(function()
-    unequipAllButton.Text = "Inspection only"
-    task.delay(1.5, function()
-        if unequipAllButton.Parent then
-            unequipAllButton.Text = "🧹 Clear Local Items"
-        end
+removeButton.MouseButton1Click:Connect(function()
+    removeEverythingLocal()
+    removeButton.Text = "Removed locally"
+    task.delay(1.3, function()
+        if removeButton.Parent then removeButton.Text = "🧹 Remove Everything" end
     end)
 end)
 
-Players.PlayerAdded:Connect(refreshPlayerList)
-Players.PlayerRemoving:Connect(refreshPlayerList)
+minimize.MouseButton1Click:Connect(function()
+    main.Visible = false
+    restore.Visible = true
+    restore.Position = main.Position
+end)
 
-refreshPlayerList()
+restore.MouseButton1Click:Connect(function()
+    main.Visible = true
+    restore.Visible = false
+end)
+
+Players.PlayerAdded:Connect(refreshPlayers)
+Players.PlayerRemoving:Connect(refreshPlayers)
+
+refreshPlayers()
